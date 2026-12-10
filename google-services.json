@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "68606973288",
+    "project_id": "textile-news",
+    "storage_bucket": "textile-news.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:68606973288:android:b62cd635da0fdfb4ac32dd",
+        "android_client_info": {
+          "package_name": "com.textilehelpline.news"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8LHqk_I1keWLxMrCLWf7wy6KgI5R7dpg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
