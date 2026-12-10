@@ -1,0 +1,235 @@
+name: Build Native APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Generate Project & Build APK
+        run: |
+          mkdir -p app/src/main/java/com/textilehelpline/news
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/values
+          cp google-services.json app/google-services.json
+          curl -fsSL "https://kamran9666.github.io/textile-news/icon-512.png" -o app/src/main/res/drawable/ic_launcher.png
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "TextileNews"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+              id 'com.google.gms.google-services' version '4.4.1' apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+              id 'com.google.gms.google-services'
+          }
+          android {
+              namespace 'com.textilehelpline.news'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.textilehelpline.news"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation platform('com.google.firebase:firebase-bom:32.7.4')
+              implementation 'com.google.firebase:firebase-messaging-ktx'
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/res/values/colors.xml
+          <resources>
+              <color name="brand">#1c2a5c</color>
+          </resources>
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <application
+                  android:label="টেক্সটাইল নিউজ"
+                  android:icon="@drawable/ic_launcher"
+                  android:roundIcon="@drawable/ic_launcher"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+                  android:usesCleartextTraffic="true">
+                  <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_launcher" />
+                  <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/brand" />
+                  <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="textile_news_channel" />
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".MyFirebaseService" android:exported="false">
+                      <intent-filter>
+                          <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                      </intent-filter>
+                  </service>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/textilehelpline/news/MainActivity.kt
+          package com.textilehelpline.news
+
+          import android.Manifest
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Color
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+          import com.google.firebase.messaging.FirebaseMessaging
+
+          class MainActivity : AppCompatActivity() {
+              private lateinit var webView: WebView
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = Color.parseColor("#1c2a5c")
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val ch = NotificationChannel("textile_news_channel", "টেক্সটাইল নিউজ", NotificationManager.IMPORTANCE_HIGH)
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+                  }
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                          ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+                      }
+                  }
+                  FirebaseMessaging.getInstance().subscribeToTopic("all")
+
+                  webView = WebView(this)
+                  setContentView(webView)
+                  webView.settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      databaseEnabled = true
+                      loadWithOverviewMode = true
+                      useWideViewPort = true
+                  }
+                  webView.webViewClient = object : WebViewClient() {
+                      override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                          val url = request?.url?.toString() ?: return false
+                          if (url.contains("kamran9666.github.io")) return false
+                          try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+                          return true
+                      }
+                  }
+                  val startUrl = intent?.getStringExtra("url")?.takeIf { it.startsWith("http") }
+                      ?: "https://kamran9666.github.io/textile-news/"
+                  webView.loadUrl(startUrl)
+              }
+
+              @Suppress("DEPRECATION")
+              override fun onBackPressed() {
+                  if (webView.canGoBack()) webView.goBack()
+                  else super.onBackPressed()
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/textilehelpline/news/MyFirebaseService.kt
+          package com.textilehelpline.news
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.Intent
+          import android.graphics.BitmapFactory
+          import android.os.Build
+          import androidx.core.app.NotificationCompat
+          import com.google.firebase.messaging.FirebaseMessagingService
+          import com.google.firebase.messaging.RemoteMessage
+
+          class MyFirebaseService : FirebaseMessagingService() {
+              override fun onMessageReceived(msg: RemoteMessage) {
+                  val title = msg.notification?.title ?: msg.data["title"] ?: "টেক্সটাইল খবর"
+                  val body = msg.notification?.body ?: msg.data["body"] ?: ""
+                  val url = msg.data["url"] ?: ""
+
+                  val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                  val chId = "textile_news_channel"
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      nm.createNotificationChannel(NotificationChannel(chId, "টেক্সটাইল নিউজ", NotificationManager.IMPORTANCE_HIGH))
+                  }
+
+                  val intent = Intent(this, MainActivity::class.java).apply {
+                      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                      if (url.isNotEmpty()) putExtra("url", url)
+                  }
+                  val pi = PendingIntent.getActivity(this, System.currentTimeMillis().toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+                  val notif = NotificationCompat.Builder(this, chId)
+                      .setSmallIcon(R.drawable.ic_launcher)
+                      .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_launcher))
+                      .setContentTitle(title)
+                      .setContentText(body)
+                      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                      .setAutoCancel(true)
+                      .setPriority(NotificationCompat.PRIORITY_HIGH)
+                      .setContentIntent(pi)
+                      .build()
+
+                  nm.notify(System.currentTimeMillis().toInt(), notif)
+              }
+          }
+          EOF
+
+          gradle wrapper --gradle-version 8.5
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: textile-news-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
